@@ -1,5 +1,15 @@
 <template>
   <div class="waste-summary">
+    <!-- Loading State -->
+    <div v-if="isLoading" class="text-center py-5">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+      <p class="mt-3">Loading waste summary data...</p>
+    </div>
+
+    <!-- Content -->
+    <template v-else>
     <div class="row mb-4">
       <div class="col-12">
         <div class="d-flex justify-content-between align-items-center">
@@ -14,9 +24,6 @@
               <option value="yearly">This Year</option>
               <option value="all">All Time</option>
             </select>
-            <button class="btn btn-sm btn-outline-primary" @click="exportReport">
-              <i class="bi bi-download me-1"></i> Export
-            </button>
           </div>
         </div>
       </div>
@@ -132,7 +139,7 @@
           </div>
           <div class="card-body">
             <div class="chart-container" style="position: relative; height: 300px;">
-              <canvas ref="wasteChart"></canvas>
+              <canvas ref="wasteChartRef"></canvas>
             </div>
           </div>
         </div>
@@ -154,10 +161,10 @@
                 <div class="d-flex align-items-center">
                   <div 
                     class="rounded-circle d-flex align-items-center justify-content-center me-3" 
-                    :class="'bg-' + category.variant + '-subtle'"
+                    :class="`bg-${category.variant}-subtle`"
                     style="width: 40px; height: 40px;"
                   >
-                    <i :class="'bi ' + category.icon + ' text-' + category.variant + '" style="font-size: 1.25rem;"></i>
+                    <i :class="`bi ${category.icon} text-${category.variant}`" style="font-size: 1.25rem;"></i>
                   </div>
                   <div>
                     <h6 class="mb-0">{{ category.name }}</h6>
@@ -180,8 +187,11 @@
             <h5 class="mb-0">Waste Trends Over Time</h5>
           </div>
           <div class="card-body">
-            <div class="chart-container" style="position: relative; height: 300px;">
-              <canvas ref="trendsChart"></canvas>
+            <div v-if="Object.keys(dailyTrends).length === 0" class="text-center py-5">
+              <p class="text-muted mb-0">No waste data available for the selected time range</p>
+            </div>
+            <div v-else class="chart-container" style="position: relative; height: 300px;">
+              <canvas ref="trendsChartRef"></canvas>
             </div>
           </div>
         </div>
@@ -194,8 +204,11 @@
             <h5 class="mb-0">Waste Disposal Methods</h5>
           </div>
           <div class="card-body">
-            <div class="chart-container" style="position: relative; height: 300px;">
-              <canvas ref="disposalChart"></canvas>
+            <div v-if="allLogs.length === 0" class="text-center py-5">
+              <p class="text-muted mb-0">No disposal data available</p>
+            </div>
+            <div v-else class="chart-container" style="position: relative; height: 300px;">
+              <canvas ref="disposalChartRef"></canvas>
             </div>
           </div>
         </div>
@@ -208,9 +221,13 @@
         <div class="card border-0 shadow-sm">
           <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
             <h5 class="mb-0">Recent Waste Logs</h5>
-            <router-link to="/primary-dashboard/waste-log" class="btn btn-sm btn-outline-primary">
-              View All Logs
-            </router-link>
+            <button 
+              v-if="allLogs.length > 10"
+              @click="toggleShowAllLogs" 
+              class="btn btn-sm btn-outline-primary"
+            >
+              {{ showAllLogs ? 'Show Less' : `View All Logs (${allLogs.length})` }}
+            </button>
           </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
@@ -224,7 +241,15 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(log, index) in recentLogs" :key="index">
+                <tr v-if="displayedLogs.length === 0">
+                  <td colspan="5" class="text-center py-4">
+                    <p class="text-muted mb-0">No waste logs found</p>
+                    <router-link to="/primary-dashboard/wastelog" class="btn btn-sm btn-primary mt-2">
+                      <i class="bi bi-plus-lg me-1"></i> Add Waste Log
+                    </router-link>
+                  </td>
+                </tr>
+                <tr v-for="(log, index) in displayedLogs" :key="log.id || index">
                   <td>
                     <div class="text-nowrap">{{ formatDate(log.date) }}</div>
                     <small class="text-muted">{{ formatTime(log.date) }}</small>
@@ -233,10 +258,10 @@
                     <div class="d-flex align-items-center">
                       <div 
                         class="rounded-circle d-flex align-items-center justify-content-center me-2" 
-                        :class="'bg-' + getWasteType(log.type).variant + '-subtle'"
+                        :class="`bg-${getWasteType(log.type).variant}-subtle`"
                         style="width: 32px; height: 32px;"
                       >
-                        <i :class="'bi ' + getWasteType(log.type).icon + ' text-' + getWasteType(log.type).variant" style="font-size: 0.875rem;"></i>
+                        <i :class="`bi ${getWasteType(log.type).icon} text-${getWasteType(log.type).variant}`" style="font-size: 0.875rem;"></i>
                       </div>
                       <span>{{ log.type }}</span>
                     </div>
@@ -249,14 +274,6 @@
                   </td>
                   <td class="text-end">
                     <span class="fw-medium">{{ log.carbonImpact }} kg CO₂</span>
-                  </td>
-                </tr>
-                <tr v-if="recentLogs.length === 0">
-                  <td colspan="5" class="text-center py-4">
-                    <p class="text-muted mb-0">No waste logs found</p>
-                    <router-link to="/primary-dashboard/waste-log" class="btn btn-sm btn-primary mt-2">
-                      <i class="bi bi-plus-lg me-1"></i> Add Waste Log
-                    </router-link>
                   </td>
                 </tr>
               </tbody>
@@ -280,7 +297,7 @@
                   <div class="card-body">
                     <div class="d-flex align-items-start">
                       <div class="bg-primary bg-opacity-10 p-2 rounded-3 me-3">
-                        <i :class="'bi ' + tip.icon + ' text-primary'" style="font-size: 1.25rem;"></i>
+                        <i :class="`bi ${tip.icon} text-primary`" style="font-size: 1.25rem;"></i>
                       </div>
                       <div>
                         <h6 class="mb-1">{{ tip.title }}</h6>
@@ -320,7 +337,7 @@
                      class="img-fluid rounded mb-3" alt="Waste reduction tip">
                 <div class="d-flex align-items-center mb-3">
                   <div class="bg-primary bg-opacity-10 p-2 rounded-3 me-3">
-                    <i :class="'bi ' + selectedTip.icon + ' text-primary'" style="font-size: 1.5rem;"></i>
+                    <i :class="`bi ${selectedTip.icon} text-primary`" style="font-size: 1.5rem;"></i>
                   </div>
                   <div>
                     <h6 class="mb-0">Potential Impact</h6>
@@ -373,20 +390,27 @@
         </div>
       </div>
     </div>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, watch, nextTick } from 'vue';
-import Chart from 'chart.js/auto';
+import { ref, computed, onMounted, watch, nextTick, onBeforeUnmount } from 'vue';
+import { Chart, registerables } from 'chart.js';
+import api from '../../services/api';
+import 'chartjs-adapter-date-fns';
+
+// Register Chart.js components
+Chart.register(...registerables);
 
 // Refs
 const timeRange = ref('monthly');
 const activeChartTab = ref('weight');
 const selectedTip = ref(null);
-const wasteChart = ref(null);
-const trendsChart = ref(null);
-const disposalChart = ref(null);
+const wasteChartRef = ref(null);
+const trendsChartRef = ref(null);
+const disposalChartRef = ref(null);
+const isLoading = ref(true);
 
 // Chart instances
 let wasteChartInstance = null;
@@ -395,12 +419,12 @@ let disposalChartInstance = null;
 
 // Data
 const summary = ref({
-  totalWaste: 156.8,
-  wasteChange: -12.5,
-  recyclingRate: 68,
-  carbonFootprint: 342.5,
-  carbonChange: -8.2,
-  wasteReduction: 24,
+  totalWaste: 0,
+  wasteChange: 0,
+  recyclingRate: 0,
+  carbonFootprint: 0,
+  carbonChange: 0,
+  wasteReduction: 0,
   lastUpdated: new Date()
 });
 
@@ -410,57 +434,129 @@ const chartTabs = [
   { id: 'impact', label: 'By Impact' }
 ];
 
-const wasteCategories = ref([
-  { id: 1, name: 'Plastic', amount: 45.2, percentage: 29, icon: 'bi-arrow-repeat', variant: 'primary' },
-  { id: 2, name: 'Paper', amount: 38.7, percentage: 25, icon: 'bi-file-text', variant: 'info' },
-  { id: 3, name: 'Organic', amount: 32.5, percentage: 21, icon: 'bi-egg-fried', variant: 'success' },
-  { id: 4, name: 'Glass', amount: 18.3, percentage: 12, icon: 'bi-cup-straw', variant: 'warning' },
-  { id: 5, name: 'Metal', amount: 12.8, percentage: 8, icon: 'bi-cup', variant: 'danger' },
-  { id: 6, name: 'E-Waste', amount: 9.3, percentage: 6, icon: 'bi-laptop', variant: 'secondary' }
-]);
+const wasteCategories = ref([]);
+const allLogs = ref([]); // Store all logs from backend
+const showAllLogs = ref(false); // Toggle to show all or just first 10 logs
+const monthlyTrends = ref({});
+const dailyTrends = ref({});
 
-const recentLogs = ref([
-  { 
-    id: 1, 
-    date: new Date(Date.now() - 1000 * 60 * 60 * 2), // 2 hours ago
-    type: 'Plastic Bottles', 
-    amount: 2.5, 
-    method: 'Recycling',
-    carbonImpact: 1.2
-  },
-  { 
-    id: 2, 
-    date: new Date(Date.now() - 1000 * 60 * 60 * 24), // 1 day ago
-    type: 'Food Waste', 
-    amount: 1.8, 
-    method: 'Composting',
-    carbonImpact: 0.9
-  },
-  { 
-    id: 3, 
-    date: new Date(Date.now() - 1000 * 60 * 60 * 26), // 1 day 2 hours ago
-    type: 'Cardboard Boxes', 
-    amount: 3.2, 
-    method: 'Recycling',
-    carbonImpact: 0.8
-  },
-  { 
-    id: 4, 
-    date: new Date(Date.now() - 1000 * 60 * 60 * 48), // 2 days ago
-    type: 'Batteries', 
-    amount: 0.5, 
-    method: 'Hazardous',
-    carbonImpact: 2.1
-  },
-  { 
-    id: 5, 
-    date: new Date(Date.now() - 1000 * 60 * 60 * 72), // 3 days ago
-    type: 'Glass Jars', 
-    amount: 1.2, 
-    method: 'Recycling',
-    carbonImpact: 0.3
+// Fetch waste summary data from backend
+const fetchWasteSummary = async () => {
+  try {
+    isLoading.value = true;
+    
+    // Map time range to backend parameter
+    let monthsParam = 'monthly'; // default
+    if (timeRange.value === 'weekly') monthsParam = 'weekly';
+    else if (timeRange.value === 'yearly') monthsParam = 'yearly';
+    else if (timeRange.value === 'all') monthsParam = 'all';
+    
+    const response = await api.get(`/primary/waste-summary?months=${monthsParam}`);
+    const data = response.data;
+    
+    console.log('Waste summary data:', data);
+    
+    // Update summary from backend
+    if (data.summary) {
+      summary.value = {
+        totalWaste: data.summary.total_waste || 0,
+        wasteChange: data.summary.waste_change || 0,
+        recyclingRate: data.summary.recycling_rate || 0,
+        carbonFootprint: data.summary.carbon_footprint || 0,
+        carbonChange: data.summary.carbon_change || 0,
+        wasteReduction: data.summary.waste_reduction || 0,
+        lastUpdated: new Date()
+      };
+    }
+    
+    // Update category breakdown from backend
+    const categoryBreakdown = data.category_breakdown || {};
+    wasteCategories.value = Object.entries(categoryBreakdown).map(([category, info]) => {
+      return {
+        id: category,
+        name: category.charAt(0).toUpperCase() + category.slice(1),
+        amount: info.amount || 0,
+        percentage: info.percentage || 0,
+        icon: getCategoryIcon(category),
+        variant: getCategoryVariant(category)
+      };
+    });
+    
+    // Update daily trends (for chart with dates)
+    if (data.daily_trends && Array.isArray(data.daily_trends)) {
+      dailyTrends.value = {};
+      data.daily_trends.forEach(trend => {
+        dailyTrends.value[trend.date] = trend;
+      });
+    } else {
+      dailyTrends.value = {};
+    }
+    
+    // Update monthly trends (for backward compatibility)
+    monthlyTrends.value = data.monthly_trends || {};
+    
+    // Update recent logs from backend
+    if (data.recent_logs && Array.isArray(data.recent_logs)) {
+      allLogs.value = data.recent_logs.map(log => ({
+        id: log.id,
+        date: new Date(log.date),
+        type: log.category.charAt(0).toUpperCase() + log.category.slice(1),
+        amount: log.quantity_kg,
+        method: log.disposal_method || 'Landfill',
+        carbonImpact: log.carbon_impact || 0
+      }));
+      // Reset show all logs when data is refreshed
+      showAllLogs.value = false;
+    } else {
+      allLogs.value = [];
+      showAllLogs.value = false;
+    }
+    
+    // Initialize charts after data is loaded
+    await nextTick();
+    setTimeout(() => {
+      initCharts();
+    }, 100);
+  } catch (error) {
+    console.error('Error fetching waste summary:', error);
+    console.error('Error details:', error.response?.data || error.message);
+  } finally {
+    isLoading.value = false;
   }
-]);
+};
+
+// Computed property for displayed logs
+const displayedLogs = computed(() => {
+  if (showAllLogs.value) {
+    return allLogs.value;
+  }
+  // Show only first 10 logs by default
+  return allLogs.value.slice(0, 10);
+});
+
+// Toggle showing all logs
+const toggleShowAllLogs = () => {
+  showAllLogs.value = !showAllLogs.value;
+};
+
+// Helper functions for category display
+const getCategoryIcon = (category) => {
+  const icons = {
+    wet: 'bi-egg-fried',
+    dry: 'bi-arrow-repeat',
+    hazardous: 'bi-exclamation-triangle'
+  };
+  return icons[category] || 'bi-trash';
+};
+
+const getCategoryVariant = (category) => {
+  const variants = {
+    wet: 'success',
+    dry: 'info',
+    hazardous: 'danger'
+  };
+  return variants[category] || 'secondary';
+};
 
 const wasteReductionTips = ref([
   {
@@ -582,12 +678,23 @@ const wasteReductionTips = ref([
 // Methods
 const initCharts = () => {
   // Destroy existing charts if they exist
-  if (wasteChartInstance) wasteChartInstance.destroy();
-  if (trendsChartInstance) trendsChartInstance.destroy();
-  if (disposalChartInstance) disposalChartInstance.destroy();
+  if (wasteChartInstance && typeof wasteChartInstance.destroy === 'function') {
+    wasteChartInstance.destroy();
+    wasteChartInstance = null;
+  }
+  if (trendsChartInstance && typeof trendsChartInstance.destroy === 'function') {
+    trendsChartInstance.destroy();
+    trendsChartInstance = null;
+  }
+  if (disposalChartInstance && typeof disposalChartInstance.destroy === 'function') {
+    disposalChartInstance.destroy();
+    disposalChartInstance = null;
+  }
   
   // Waste Composition Chart
-  const ctx1 = wasteChart.value.getContext('2d');
+  if (wasteChartRef.value && wasteCategories.value.length > 0) {
+    const ctx1 = wasteChartRef.value.getContext('2d');
+    if (ctx1) {
   wasteChartInstance = new Chart(ctx1, {
     type: 'doughnut',
     data: {
@@ -627,44 +734,81 @@ const initCharts = () => {
       cutout: '70%'
     }
   });
-  
-  // Waste Trends Over Time Chart
-  const ctx2 = trendsChart.value.getContext('2d');
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const currentMonth = new Date().getMonth();
-  const lastSixMonths = [];
-  
-  for (let i = 5; i >= 0; i--) {
-    const monthIndex = (currentMonth - i + 12) % 12;
-    lastSixMonths.push(months[monthIndex]);
+    }
   }
+  
+  // Waste Trends Over Time Chart - using daily trends with actual dates
+  if (trendsChartRef.value && Object.keys(dailyTrends.value).length > 0) {
+    const ctx2 = trendsChartRef.value.getContext('2d');
+    if (ctx2) {
+      // Use daily trends data from backend with actual dates
+      const trendsList = Object.keys(dailyTrends.value)
+        .sort()
+        .map(dateStr => ({
+          date: new Date(dateStr),
+          ...dailyTrends.value[dateStr]
+        }));
+      
+      if (trendsList.length > 0) {
+        // Create data points with dates
+        const recycledData = trendsList.map(trend => ({
+          x: trend.date,
+          y: trend.recycled || 0
+        }));
+        
+        const landfillData = trendsList.map(trend => ({
+          x: trend.date,
+          y: trend.landfill || 0
+        }));
+        
+        const separatedData = trendsList.map(trend => ({
+          x: trend.date,
+          y: trend.separated || 0
+        }));
   
   trendsChartInstance = new Chart(ctx2, {
     type: 'line',
     data: {
-      labels: lastSixMonths,
       datasets: [
         {
-          label: 'Total Waste (kg)',
-          data: [28, 35, 42, 39, 31, 25],
-          borderColor: 'rgba(78, 115, 223, 1)',
-          backgroundColor: 'rgba(78, 115, 223, 0.1)',
-          tension: 0.3,
-          fill: true
-        },
-        {
           label: 'Recycled (kg)',
-          data: [15, 20, 25, 24, 18, 15],
+                data: recycledData,
           borderColor: 'rgba(40, 167, 69, 1)',
           backgroundColor: 'rgba(40, 167, 69, 0.1)',
           tension: 0.3,
-          fill: true
+                fill: true,
+                pointRadius: 2,
+                pointHoverRadius: 4
+              },
+              {
+                label: 'Separated (kg)',
+                data: separatedData,
+                borderColor: 'rgba(13, 110, 253, 1)',
+                backgroundColor: 'rgba(13, 110, 253, 0.1)',
+                tension: 0.3,
+                fill: true,
+                pointRadius: 2,
+                pointHoverRadius: 4
+              },
+              {
+                label: 'Landfill (kg)',
+                data: landfillData,
+                borderColor: 'rgba(220, 53, 69, 1)',
+                backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                tension: 0.3,
+                fill: true,
+                pointRadius: 2,
+                pointHoverRadius: 4
         }
       ]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+            interaction: {
+              mode: 'index',
+              intersect: false,
+            },
       plugins: {
         legend: {
           position: 'top',
@@ -672,34 +816,107 @@ const initCharts = () => {
         tooltip: {
           mode: 'index',
           intersect: false,
+                callbacks: {
+                  title: function(context) {
+                    if (context && context.length > 0 && context[0].parsed && context[0].parsed.x) {
+                      const date = new Date(context[0].parsed.x);
+                      return date.toLocaleDateString('en-US', { 
+                        year: 'numeric', 
+                        month: 'short', 
+                        day: 'numeric'
+                      });
+                    }
+                    return '';
+                  },
+                  label: function(context) {
+                    if (context.parsed && context.parsed.y !== null && context.parsed.y !== undefined) {
+                      return `${context.dataset.label}: ${context.parsed.y.toFixed(1)} kg`;
+                    }
+                    return '';
+                  }
+                }
         }
       },
       scales: {
+              x: {
+                type: 'time',
+                time: {
+                  unit: timeRange.value === 'weekly' ? 'day' : 
+                        timeRange.value === 'yearly' ? 'month' : 'day',
+                  displayFormats: {
+                    day: 'MMM dd',
+                    week: 'MMM dd',
+                    month: 'MMM yyyy'
+                  },
+                  tooltipFormat: 'MMM dd, yyyy'
+                },
+                title: {
+                  display: true,
+                  text: 'Date'
+                },
+                grid: {
+                  display: true,
+                  color: 'rgba(0, 0, 0, 0.05)'
+                },
+                ticks: {
+                  autoSkip: true,
+                  maxTicksLimit: timeRange.value === 'weekly' ? 7 : 
+                                 timeRange.value === 'yearly' ? 12 : 15,
+                  maxRotation: 45,
+                  minRotation: 0
+                }
+              },
         y: {
           beginAtZero: true,
+                title: {
+                  display: true,
+                  text: 'Waste (kg)'
+                },
           ticks: {
-            precision: 0
+                  precision: 1
+                },
+                grid: {
+                  display: true,
+                  color: 'rgba(0, 0, 0, 0.05)'
           }
         }
       }
     }
   });
+      }
+    }
+  }
   
   // Waste Disposal Methods Chart
-  const ctx3 = disposalChart.value.getContext('2d');
+  if (disposalChartRef.value && allLogs.value.length > 0) {
+    const ctx3 = disposalChartRef.value.getContext('2d');
+    if (ctx3) {
+      // Calculate disposal method breakdown from all logs
+      const disposalMethods = {
+        'Recycling': 0,
+        'Separated': 0,
+        'Landfill': 0,
+        'Hazardous': 0
+      };
+      
+      allLogs.value.forEach(log => {
+        if (log.method in disposalMethods) {
+          disposalMethods[log.method] += log.amount;
+        }
+      });
+      
   disposalChartInstance = new Chart(ctx3, {
     type: 'bar',
     data: {
-      labels: ['Recycling', 'Composting', 'Landfill', 'Hazardous', 'Donation'],
+          labels: Object.keys(disposalMethods),
       datasets: [{
         label: 'Waste by Disposal Method (kg)',
-        data: [65, 32, 42, 8, 12],
+            data: Object.values(disposalMethods),
         backgroundColor: [
           'rgba(40, 167, 69, 0.8)',
           'rgba(13, 110, 253, 0.8)',
           'rgba(108, 117, 125, 0.8)',
-          'rgba(220, 53, 69, 0.8)',
-          'rgba(255, 193, 7, 0.8)'
+              'rgba(220, 53, 69, 0.8)'
         ],
         borderWidth: 1
       }]
@@ -714,7 +931,9 @@ const initCharts = () => {
         tooltip: {
           callbacks: {
             label: function(context) {
-              return `${context.parsed.y} kg (${Math.round((context.parsed.y / 159) * 100)}%)`;
+                  const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                  const percentage = total > 0 ? Math.round((context.parsed.y / total) * 100) : 0;
+                  return `${context.parsed.y} kg (${percentage}%)`;
             }
           }
         }
@@ -729,6 +948,8 @@ const initCharts = () => {
       }
     }
   });
+    }
+  }
 };
 
 const formatNumber = (num) => {
@@ -736,7 +957,10 @@ const formatNumber = (num) => {
 };
 
 const formatDate = (date) => {
-  return date.toLocaleDateString('en-US', { 
+  if (!date) return 'N/A';
+  const dateObj = date instanceof Date ? date : new Date(date);
+  if (isNaN(dateObj.getTime())) return 'Invalid Date';
+  return dateObj.toLocaleDateString('en-US', { 
     year: 'numeric', 
     month: 'short', 
     day: 'numeric' 
@@ -744,7 +968,10 @@ const formatDate = (date) => {
 };
 
 const formatTime = (date) => {
-  return date.toLocaleTimeString('en-US', { 
+  if (!date) return 'N/A';
+  const dateObj = date instanceof Date ? date : new Date(date);
+  if (isNaN(dateObj.getTime())) return 'Invalid Time';
+  return dateObj.toLocaleTimeString('en-US', { 
     hour: '2-digit', 
     minute: '2-digit',
     hour12: true
@@ -797,37 +1024,18 @@ const exportReport = () => {
 
 // Watchers
 watch(timeRange, () => {
-  // In a real app, this would fetch new data based on the selected time range
-  console.log('Time range changed to:', timeRange.value);
-  // Simulate loading new data
-  setTimeout(() => {
-    // Update summary data
-    summary.value = {
-      totalWaste: Math.floor(Math.random() * 200) + 100,
-      wasteChange: Math.floor(Math.random() * 40) - 20,
-      recyclingRate: Math.floor(Math.random() * 30) + 50,
-      carbonFootprint: Math.floor(Math.random() * 200) + 200,
-      carbonChange: Math.floor(Math.random() * 40) - 20,
-      wasteReduction: Math.floor(Math.random() * 30) + 10,
-      lastUpdated: new Date()
-    };
-    
-    // Update charts
-    if (wasteChartInstance) wasteChartInstance.update();
-    if (trendsChartInstance) trendsChartInstance.update();
-    if (disposalChartInstance) disposalChartInstance.update();
-  }, 500);
+  fetchWasteSummary();
 });
 
 watch(activeChartTab, () => {
-  // In a real app, this would update the chart based on the selected tab
-  console.log('Chart tab changed to:', activeChartTab.value);
-  
-  // For demo purposes, just update the chart title
-  if (wasteChartInstance) {
+  if (wasteChartInstance && typeof wasteChartInstance.destroy === 'function') {
     wasteChartInstance.destroy();
+    wasteChartInstance = null;
+  }
     nextTick(() => {
-      const ctx = wasteChart.value.getContext('2d');
+    if (wasteChartRef.value && wasteCategories.value.length > 0) {
+      const ctx = wasteChartRef.value.getContext('2d');
+      if (ctx) {
       let title = 'Waste by Weight (kg)';
       let unit = 'kg';
       
@@ -892,17 +1100,15 @@ watch(activeChartTab, () => {
           },
           cutout: '70%'
         }
-      });
     });
+      }
   }
+  });
 });
 
 // Lifecycle hooks
 onMounted(() => {
-  // Initialize charts when component is mounted
-  nextTick(() => {
-    initCharts();
-  });
+  fetchWasteSummary();
   
   // Add window resize event listener to handle chart resizing
   window.addEventListener('resize', () => {
@@ -910,6 +1116,19 @@ onMounted(() => {
       initCharts();
     }
   });
+});
+
+onBeforeUnmount(() => {
+  if (wasteChartInstance && typeof wasteChartInstance.destroy === 'function') {
+    wasteChartInstance.destroy();
+  }
+  if (trendsChartInstance && typeof trendsChartInstance.destroy === 'function') {
+    trendsChartInstance.destroy();
+  }
+  if (disposalChartInstance && typeof disposalChartInstance.destroy === 'function') {
+    disposalChartInstance.destroy();
+  }
+  window.removeEventListener('resize', initCharts);
 });
 </script>
 

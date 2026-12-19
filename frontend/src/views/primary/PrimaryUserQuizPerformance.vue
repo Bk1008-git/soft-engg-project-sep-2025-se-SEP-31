@@ -1,5 +1,15 @@
 <template>
   <div class="quiz-performance">
+    <!-- Loading State -->
+    <div v-if="isLoading" class="text-center py-5">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+      <p class="mt-3">Loading quiz performance data...</p>
+    </div>
+
+    <!-- Content -->
+    <template v-else>
     <div class="row mb-4">
       <div class="col-12">
         <div class="d-flex justify-content-between align-items-center">
@@ -11,9 +21,6 @@
               <option value="90">Last 90 Days</option>
               <option value="all">All Time</option>
             </select>
-            <button class="btn btn-sm btn-outline-primary" @click="exportData">
-              <i class="bi bi-download me-1"></i> Export
-            </button>
           </div>
         </div>
       </div>
@@ -28,9 +35,6 @@
               <div>
                 <h6 class="text-muted mb-2">Average Score</h6>
                 <h3 class="mb-0">{{ stats.averageScore }}%</h3>
-                <span :class="getTrendClass(stats.scoreTrend)">
-                  <i :class="getTrendIcon(stats.scoreTrend)"></i> {{ Math.abs(stats.scoreTrend) }}%
-                </span>
               </div>
               <div class="bg-primary bg-opacity-10 p-3 rounded-circle">
                 <i class="bi bi-graph-up text-primary" style="font-size: 1.5rem;"></i>
@@ -47,9 +51,6 @@
               <div>
                 <h6 class="text-muted mb-2">Quizzes Taken</h6>
                 <h3 class="mb-0">{{ stats.quizzesTaken }}</h3>
-                <span :class="getTrendClass(stats.quizzesTrend)">
-                  <i :class="getTrendIcon(stats.quizzesTrend)"></i> {{ Math.abs(stats.quizzesTrend) }}%
-                </span>
               </div>
               <div class="bg-success bg-opacity-10 p-3 rounded-circle">
                 <i class="bi bi-check2-circle text-success" style="font-size: 1.5rem;"></i>
@@ -66,9 +67,6 @@
               <div>
                 <h6 class="text-muted mb-2">Correct Answers</h6>
                 <h3 class="mb-0">{{ stats.correctAnswers }}/{{ stats.totalQuestions }}</h3>
-                <span :class="getTrendClass(stats.accuracyTrend)">
-                  <i :class="getTrendIcon(stats.accuracyTrend)"></i> {{ Math.abs(stats.accuracyTrend) }}%
-                </span>
               </div>
               <div class="bg-info bg-opacity-10 p-3 rounded-circle">
                 <i class="bi bi-check-all text-info" style="font-size: 1.5rem;"></i>
@@ -85,7 +83,6 @@
               <div>
                 <h6 class="text-muted mb-2">Best Category</h6>
                 <h3 class="mb-0">{{ stats.bestCategory || 'N/A' }}</h3>
-                <span class="text-success">{{ stats.bestCategoryScore }}% Accuracy</span>
               </div>
               <div class="bg-warning bg-opacity-10 p-3 rounded-circle">
                 <i class="bi bi-trophy-fill text-warning" style="font-size: 1.5rem;"></i>
@@ -106,7 +103,7 @@
           </div>
           <div class="card-body">
             <div class="chart-container" style="position: relative; height: 300px;">
-              <canvas ref="scoreTrendChart"></canvas>
+              <canvas ref="scoreTrendChartRef"></canvas>
             </div>
           </div>
         </div>
@@ -120,7 +117,7 @@
           </div>
           <div class="card-body">
             <div class="chart-container" style="position: relative; height: 300px;">
-              <canvas ref="categoryChart"></canvas>
+              <canvas ref="categoryChartRef"></canvas>
             </div>
           </div>
         </div>
@@ -143,8 +140,7 @@
                 <th>Date</th>
                 <th>Quiz</th>
                 <th>Score</th>
-                <th>Time Spent</th>
-                <th>Correct/Total</th>
+                      <th>Correct/Total</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -169,7 +165,7 @@
                     <span class="fw-medium">{{ attempt.score }}%</span>
                   </div>
                 </td>
-                <td>{{ attempt.timeSpent }}</td>
+                
                 <td>{{ attempt.correct }}/{{ attempt.total }}</td>
                 <td>
                   <span class="badge" :class="getStatusClass(attempt.status)">
@@ -177,8 +173,8 @@
                   </span>
                 </td>
                 <td>
-                  <button class="btn btn-sm btn-outline-primary" @click="viewDetails(attempt.id)">
-                    <i class="bi bi-eye"></i> View
+                  <button class="btn btn-sm btn-outline-info" @click="askChatbot(attempt.id)">
+                    <i class="bi bi-chat-dots"></i> Ask Chatbot
                   </button>
                 </td>
               </tr>
@@ -197,121 +193,183 @@
         </button>
       </div>
     </div>
+    </template>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue';
 import { Chart, registerables } from 'chart.js';
 import { useRouter } from 'vue-router';
+import api from '../../services/api';
+import 'chartjs-adapter-date-fns';
 
 // Register Chart.js components
 Chart.register(...registerables);
 
 const router = useRouter();
+const scoreTrendChartRef = ref(null);
+const categoryChartRef = ref(null);
 let scoreTrendChart = null;
 let categoryChart = null;
 
-// Sample data - in a real app, this would come from an API
 const timeRange = ref('30');
 const stats = ref({
-  averageScore: 82,
-  scoreTrend: 5.2,
-  quizzesTaken: 24,
-  quizzesTrend: 12.5,
-  correctAnswers: 189,
-  totalQuestions: 240,
-  accuracyTrend: 3.8,
-  bestCategory: 'Recycling',
-  bestCategoryScore: 89,
-  worstCategory: 'Composting',
-  worstCategoryScore: 68
+  averageScore: 0,
+  scoreTrend: 0,
+  quizzesTaken: 0,
+  quizzesTrend: 0,
+  correctAnswers: 0,
+  totalQuestions: 0,
+  accuracyTrend: 0,
+  bestCategory: 'N/A',
+  bestCategoryScore: 0,
+  worstCategory: 'N/A',
+  worstCategoryScore: 0
 });
 
-const recentAttempts = ref([
-  {
-    id: 1,
-    date: '2023-10-28T14:30:00',
-    quizName: 'Advanced Recycling',
-    score: 92,
-    timeSpent: '4:32',
-    correct: 23,
-    total: 25,
-    status: 'Completed'
-  },
-  {
-    id: 2,
-    date: '2023-10-25T09:15:00',
-    quizName: 'Composting Basics',
-    score: 76,
-    timeSpent: '3:48',
-    correct: 19,
-    total: 25,
-    status: 'Completed'
-  },
-  {
-    id: 3,
-    date: '2023-10-20T16:45:00',
-    quizName: 'E-Waste Management',
-    score: 84,
-    timeSpent: '5:12',
-    correct: 21,
-    total: 25,
-    status: 'Completed'
-  },
-  {
-    id: 4,
-    date: '2023-10-15T11:20:00',
-    quizName: 'Plastic Waste',
-    score: 88,
-    timeSpent: '4:05',
-    correct: 22,
-    total: 25,
-    status: 'Completed'
-  },
-  {
-    id: 5,
-    date: '2023-10-10T13:10:00',
-    quizName: 'Hazardous Waste',
-    score: 68,
-    timeSpent: '6:23',
-    correct: 17,
-    total: 25,
-    status: 'Completed'
-  }
-]);
+const recentAttempts = ref([]);
+const allAttempts = ref([]); // Store all attempts for chart
+const isLoading = ref(true);
 
-// Chart data
+// Fetch quiz performance data
+const fetchQuizPerformance = async () => {
+  try {
+    isLoading.value = true;
+    const response = await api.get('/primary/quiz/performance');
+    const data = response.data;
+    
+    // Calculate stats
+    const pastQuizzes = data.past_quizzes || [];
+    const totalCorrect = pastQuizzes.reduce((sum, q) => sum + q.score, 0);
+    const totalQuestions = pastQuizzes.reduce((sum, q) => sum + q.total_questions, 0);
+    const categoryBreakdown = data.category_breakdown || {};
+    const categoryKeys = Object.keys(categoryBreakdown);
+    const categoryValues = Object.values(categoryBreakdown);
+    
+    stats.value = {
+      averageScore: data.average_quiz_score || data.overall_accuracy || 0,
+      scoreTrend: 0, // Calculate from previous attempts if needed
+      quizzesTaken: pastQuizzes.length,
+      quizzesTrend: 0,
+      correctAnswers: totalCorrect,
+      totalQuestions: totalQuestions,
+      accuracyTrend: 0,
+      bestCategory: categoryKeys.length > 0 ? categoryKeys[0] : 'N/A',
+      bestCategoryScore: categoryValues.length > 0 ? Math.max(...categoryValues) : 0,
+      worstCategory: categoryKeys.length > 0 ? categoryKeys[categoryKeys.length - 1] : 'N/A',
+      worstCategoryScore: categoryValues.length > 0 ? Math.min(...categoryValues) : 0
+    };
+    
+    // Store all attempts for chart (sorted by date - oldest first)
+    const allPastQuizzes = (data.past_quizzes || []).map(attempt => ({
+      id: attempt.id,
+      date: attempt.date,
+      quizName: 'Waste Management Quiz',
+      score: attempt.percentage,
+      timeSpent: 'N/A',
+      correct: attempt.score,
+      total: attempt.total_questions,
+      status: 'Completed'
+    }));
+    
+    // Sort by date (oldest first) for chronological chart display
+    allAttempts.value = allPastQuizzes.sort((a, b) => {
+      return new Date(a.date) - new Date(b.date);
+    });
+    
+    // Update recent attempts (for table - show latest 10, newest first)
+    recentAttempts.value = allPastQuizzes
+      .sort((a, b) => new Date(b.date) - new Date(a.date))
+      .slice(0, 10);
+    
+    // Initialize charts after data is loaded and DOM is ready
+    await nextTick();
+    // Small delay to ensure canvas elements are rendered
+    setTimeout(() => {
+      initCharts();
+    }, 100);
+  } catch (error) {
+    console.error('Error fetching quiz performance:', error);
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+// Chart data with dates
 const scoreTrendData = computed(() => {
-  // In a real app, this would be fetched based on the selected time range
+  // Use all attempts, already sorted chronologically (oldest first)
+  const attempts = allAttempts.value;
+  
+  if (attempts.length === 0) {
+    return {
+      datasets: [
+        {
+          label: 'Your Score (%)',
+          data: [],
+          borderColor: '#4e73df',
+          backgroundColor: 'rgba(78, 115, 223, 0.1)',
+          tension: 0.3,
+          fill: true,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          pointBackgroundColor: '#4e73df',
+          pointBorderColor: '#fff',
+          pointBorderWidth: 2
+        }
+      ]
+    };
+  }
+  
+  // Create data points with dates
+  const chartData = attempts.map(attempt => ({
+    x: new Date(attempt.date),
+    y: attempt.score
+  }));
+  
   return {
-    labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
     datasets: [
       {
-        label: 'Your Score',
-        data: [72, 78, 75, 82],
+        label: 'Your Score (%)',
+        data: chartData,
         borderColor: '#4e73df',
         backgroundColor: 'rgba(78, 115, 223, 0.1)',
         tension: 0.3,
-        fill: true
-      },
-      {
-        label: 'Community Average',
-        data: [65, 68, 70, 72],
-        borderColor: '#858796',
-        borderDash: [5, 5],
-        backgroundColor: 'transparent',
-        tension: 0.3
+        fill: true,
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        pointBackgroundColor: '#4e73df',
+        pointBorderColor: '#fff',
+        pointBorderWidth: 2
       }
     ]
   };
 });
 
 const categoryData = computed(() => {
+  const breakdown = stats.value.bestCategory !== 'N/A' ? {
+    [stats.value.bestCategory]: stats.value.bestCategoryScore
+  } : {};
+  
+  const labels = Object.keys(breakdown);
+  const data = Object.values(breakdown);
+  
+  if (labels.length === 0) {
+    return {
+      labels: ['No Data'],
+      datasets: [{
+        data: [100],
+        backgroundColor: ['rgba(200, 200, 200, 0.8)'],
+        borderColor: '#fff',
+        borderWidth: 2
+      }]
+    };
+  }
+  
   return {
-    labels: ['Recycling', 'Composting', 'E-Waste', 'Plastic', 'Hazardous'],
+    labels: labels,
     datasets: [{
-      data: [89, 68, 82, 85, 72],
+      data: data,
       backgroundColor: [
         'rgba(78, 115, 223, 0.8)',
         'rgba(28, 200, 138, 0.8)',
@@ -360,9 +418,12 @@ const getStatusClass = (status) => {
   return classes[status] || 'bg-secondary';
 };
 
-// View quiz details
-const viewDetails = (id) => {
-  router.push(`/quiz/attempt/${id}`);
+// Ask chatbot - redirect to dashboard with auto-open chat
+const askChatbot = (id) => {
+  router.push({
+    path: '/primary-dashboard',
+    query: { openChat: 'true', quizId: id }
+  });
 };
 
 // View all attempts
@@ -371,92 +432,162 @@ const viewAllAttempts = () => {
   console.log('View all attempts');
 };
 
-// Export data
-const exportData = () => {
-  // In a real app, this would generate and download a CSV/PDF
-  console.log('Exporting data...');
-  // Simulate export
-  setTimeout(() => {
-    alert('Your data has been exported successfully!');
-  }, 1000);
-};
 
 // Initialize charts
 const initCharts = () => {
   // Destroy existing charts if they exist
-  if (scoreTrendChart) scoreTrendChart.destroy();
-  if (categoryChart) categoryChart.destroy();
+  if (scoreTrendChart && typeof scoreTrendChart.destroy === 'function') {
+    scoreTrendChart.destroy();
+    scoreTrendChart = null;
+  }
+  if (categoryChart && typeof categoryChart.destroy === 'function') {
+    categoryChart.destroy();
+    categoryChart = null;
+  }
 
-  // Score Trend Chart (Line)
-  const scoreCtx = document.querySelector('canvas[ref="scoreTrendChart"]')?.getContext('2d');
-  if (scoreCtx) {
-    scoreTrendChart = new Chart(scoreCtx, {
-      type: 'line',
-      data: scoreTrendData.value,
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            position: 'top',
-          },
-          tooltip: {
-            mode: 'index',
-            intersect: false,
-          }
-        },
-        scales: {
-          y: {
-            beginAtZero: true,
-            max: 100,
-            ticks: {
-              callback: function(value) {
-                return value + '%';
+  // Score Trend Chart (Line) with dates
+  if (scoreTrendChartRef.value) {
+    const scoreCtx = scoreTrendChartRef.value.getContext('2d');
+    if (scoreCtx && scoreTrendData.value && scoreTrendData.value.datasets && scoreTrendData.value.datasets[0]) {
+      const dataPoints = scoreTrendData.value.datasets[0].data;
+      
+      // Only create chart if we have data points
+      if (dataPoints && dataPoints.length > 0) {
+        scoreTrendChart = new Chart(scoreCtx, {
+          type: 'line',
+          data: scoreTrendData.value,
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: {
+              mode: 'index',
+              intersect: false,
+            },
+            plugins: {
+              legend: {
+                display: true,
+                position: 'top',
+              },
+              tooltip: {
+                mode: 'index',
+                intersect: false,
+                callbacks: {
+                  title: function(context) {
+                    // Format date in tooltip
+                    if (context && context.length > 0 && context[0].parsed && context[0].parsed.x) {
+                      const date = new Date(context[0].parsed.x);
+                      return date.toLocaleDateString('en-US', { 
+                        year: 'numeric', 
+                        month: 'short', 
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      });
+                    }
+                    return '';
+                  },
+                  label: function(context) {
+                    if (context.parsed && context.parsed.y !== null && context.parsed.y !== undefined) {
+                      return `Score: ${context.parsed.y.toFixed(1)}%`;
+                    }
+                    return '';
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                type: 'time',
+                time: {
+                  unit: 'day',
+                  displayFormats: {
+                    day: 'MMM dd',
+                    week: 'MMM dd',
+                    month: 'MMM yyyy',
+                    year: 'yyyy'
+                  },
+                  tooltipFormat: 'MMM dd, yyyy HH:mm'
+                },
+                title: {
+                  display: true,
+                  text: 'Date',
+                  font: {
+                    size: 12,
+                    weight: 'bold'
+                  }
+                },
+                grid: {
+                  display: true,
+                  color: 'rgba(0, 0, 0, 0.05)'
+                },
+                ticks: {
+                  autoSkip: true,
+                  maxTicksLimit: 12,
+                  maxRotation: 45,
+                  minRotation: 0
+                }
+              },
+              y: {
+                beginAtZero: true,
+                max: 100,
+                title: {
+                  display: true,
+                  text: 'Score (%)'
+                },
+                ticks: {
+                  callback: function(value) {
+                    return value + '%';
+                  }
+                },
+                grid: {
+                  display: true,
+                  color: 'rgba(0, 0, 0, 0.05)'
+                }
               }
             }
           }
-        }
+        });
       }
-    });
+    }
   }
 
   // Category Performance Chart (Doughnut)
-  const categoryCtx = document.querySelector('canvas[ref="categoryChart"]')?.getContext('2d');
-  if (categoryCtx) {
-    categoryChart = new Chart(categoryCtx, {
-      type: 'doughnut',
-      data: categoryData.value,
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '70%',
-        plugins: {
-          legend: {
-            position: 'right',
-          },
-          tooltip: {
-            callbacks: {
-              label: function(context) {
-                return `${context.label}: ${context.raw}%`;
+  if (categoryChartRef.value) {
+    const categoryCtx = categoryChartRef.value.getContext('2d');
+    if (categoryCtx && categoryData.value && categoryData.value.datasets && categoryData.value.datasets[0] && categoryData.value.datasets[0].data.length > 0) {
+      categoryChart = new Chart(categoryCtx, {
+        type: 'doughnut',
+        data: categoryData.value,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '70%',
+          plugins: {
+            legend: {
+              position: 'right',
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  return `${context.label}: ${context.raw}%`;
+                }
               }
             }
           }
         }
-      }
-    });
+      });
+    }
   }
 };
 
 // Watch for time range changes
 watch(timeRange, () => {
-  // In a real app, this would refetch data based on the selected time range
-  console.log('Time range changed to:', timeRange.value);
-  initCharts();
+  fetchQuizPerformance();
 });
 
 // Initialize component
 onMounted(() => {
-  initCharts();
+  fetchQuizPerformance();
   
   // Add resize event listener to handle chart resizing
   window.addEventListener('resize', initCharts);
@@ -464,8 +595,12 @@ onMounted(() => {
 
 // Clean up
 onBeforeUnmount(() => {
-  if (scoreTrendChart) scoreTrendChart.destroy();
-  if (categoryChart) categoryChart.destroy();
+  if (scoreTrendChart && typeof scoreTrendChart.destroy === 'function') {
+    scoreTrendChart.destroy();
+  }
+  if (categoryChart && typeof categoryChart.destroy === 'function') {
+    categoryChart.destroy();
+  }
   window.removeEventListener('resize', initCharts);
 });
 </script>
@@ -599,5 +734,24 @@ select.form-select {
 select.form-select:focus {
   border-color: #bac8f3;
   box-shadow: 0 0 0 0.25rem rgba(78, 115, 223, 0.25);
+}
+
+/* Ask Chatbot button styling */
+.btn-outline-info {
+  border-color: #0dcaf0;
+  color: #0dcaf0;
+  transition: all 0.3s ease;
+}
+
+.btn-outline-info:hover {
+  background-color: #0dcaf0;
+  border-color: #0dcaf0;
+  color: white;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 8px rgba(13, 202, 240, 0.3);
+}
+
+.btn-outline-info i {
+  margin-right: 0.25rem;
 }
 </style>

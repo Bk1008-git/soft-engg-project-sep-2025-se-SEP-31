@@ -1,27 +1,20 @@
 <template>
   <div class="monthly-engagement">
+    <!-- Loading State -->
+    <div v-if="isLoading" class="text-center py-5">
+      <div class="spinner-border text-primary" role="status">
+        <span class="visually-hidden">Loading...</span>
+      </div>
+      <p class="mt-3">Loading engagement data...</p>
+    </div>
+
+    <!-- Content -->
+    <template v-else>
     <div class="row mb-4">
       <div class="col-12">
-        <div class="d-flex justify-content-between align-items-center">
-          <div>
-            <h2 class="mb-1">Monthly Engagement</h2>
-            <p class="text-muted mb-0">Track your monthly activity and participation</p>
-          </div>
-          <div class="d-flex gap-2">
-            <select v-model="selectedYear" class="form-select form-select-sm" style="width: 120px;">
-              <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
-            </select>
-            <div class="dropdown">
-              <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" id="exportDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                <i class="bi bi-download me-1"></i> Export
-              </button>
-              <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="exportDropdown">
-                <li><a class="dropdown-item" href="#" @click.prevent="exportData('pdf')"><i class="bi bi-file-earmark-pdf me-2"></i>PDF</a></li>
-                <li><a class="dropdown-item" href="#" @click.prevent="exportData('csv')"><i class="bi bi-file-earmark-spreadsheet me-2"></i>CSV</a></li>
-                <li><a class="dropdown-item" href="#" @click.prevent="exportData('print')"><i class="bi bi-printer me-2"></i>Print</a></li>
-              </ul>
-            </div>
-          </div>
+        <div>
+          <h2 class="mb-1">Monthly Engagement</h2>
+          <p class="text-muted mb-0">Track your monthly activity and participation</p>
         </div>
       </div>
     </div>
@@ -143,7 +136,7 @@
           </div>
           <div class="card-body">
             <div class="chart-container" style="position: relative; height: 300px;">
-              <canvas ref="engagementChart"></canvas>
+              <canvas ref="engagementChartRef"></canvas>
             </div>
           </div>
         </div>
@@ -165,10 +158,10 @@
                 <div class="d-flex align-items-center">
                   <div 
                     class="rounded-circle d-flex align-items-center justify-content-center me-3" 
-                    :class="'bg-' + activity.variant + '-subtle'"
+                    :class="`bg-${activity.variant}-subtle`"
                     style="width: 40px; height: 40px;"
                   >
-                    <i :class="'bi ' + activity.icon + ' text-' + activity.variant + '" style="font-size: 1.25rem;"></i>
+                    <i :class="`bi ${activity.icon} text-${activity.variant}`" style="font-size: 1.25rem;"></i>
                   </div>
                   <div>
                     <h6 class="mb-0">{{ activity.name }}</h6>
@@ -184,15 +177,50 @@
     </div>
     
     <div class="row">
-      <!-- Quiz Performance by Category -->
+      <!-- Monthly Summary -->
       <div class="col-lg-6 mb-4">
         <div class="card border-0 shadow-sm h-100">
           <div class="card-header bg-white border-0">
-            <h5 class="mb-0">Quiz Performance by Category</h5>
+            <h5 class="mb-0">Monthly Summary</h5>
           </div>
           <div class="card-body">
-            <div class="chart-container" style="position: relative; height: 300px;">
-              <canvas ref="categoryChart"></canvas>
+            <div class="d-flex flex-column gap-3">
+              <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded">
+                <div>
+                  <h6 class="text-muted mb-1">Total Points Earned</h6>
+                  <h3 class="mb-0">{{ activityBreakdown.find(a => a.name === 'Points Earned')?.count || 0 }}</h3>
+            </div>
+                <div class="bg-warning bg-opacity-10 p-3 rounded-circle">
+                  <i class="bi bi-star-fill text-warning" style="font-size: 1.5rem;"></i>
+                </div>
+              </div>
+              <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded">
+                <div>
+                  <h6 class="text-muted mb-1">Quizzes Completed</h6>
+                  <h3 class="mb-0">{{ engagementStats.quizzesCompleted }}</h3>
+                </div>
+                <div class="bg-primary bg-opacity-10 p-3 rounded-circle">
+                  <i class="bi bi-check-circle text-primary" style="font-size: 1.5rem;"></i>
+                </div>
+              </div>
+              <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded">
+                <div>
+                  <h6 class="text-muted mb-1">Average Score</h6>
+                  <h3 class="mb-0">{{ engagementStats.averageScore }}%</h3>
+                </div>
+                <div class="bg-success bg-opacity-10 p-3 rounded-circle">
+                  <i class="bi bi-graph-up text-success" style="font-size: 1.5rem;"></i>
+                </div>
+              </div>
+              <div class="d-flex justify-content-between align-items-center p-3 bg-light rounded">
+                <div>
+                  <h6 class="text-muted mb-1">Current Streak</h6>
+                  <h3 class="mb-0">{{ engagementStats.currentStreak }} days</h3>
+                </div>
+                <div class="bg-danger bg-opacity-10 p-3 rounded-circle">
+                  <i class="bi bi-fire text-danger" style="font-size: 1.5rem;"></i>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -206,7 +234,7 @@
           </div>
           <div class="card-body">
             <div class="chart-container" style="position: relative; height: 300px;">
-              <canvas ref="timeOfDayChart"></canvas>
+              <canvas ref="timeOfDayChartRef"></canvas>
             </div>
           </div>
         </div>
@@ -219,9 +247,6 @@
         <div class="card border-0 shadow-sm">
           <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
             <h5 class="mb-0">Recent Activity</h5>
-            <router-link to="/activity-log" class="btn btn-sm btn-outline-primary">
-              View All Activity
-            </router-link>
           </div>
           <div class="table-responsive">
             <table class="table table-hover align-middle mb-0">
@@ -234,6 +259,11 @@
                 </tr>
               </thead>
               <tbody>
+                <tr v-if="recentActivities.length === 0">
+                  <td colspan="4" class="text-center py-4">
+                    <p class="text-muted mb-0">No recent activity found</p>
+                  </td>
+                </tr>
                 <tr v-for="(activity, index) in recentActivities" :key="index">
                   <td>
                     <div class="d-flex align-items-center">
@@ -242,7 +272,7 @@
                         :class="'bg-' + activity.variant + '-subtle'"
                         style="width: 36px; height: 36px;"
                       >
-                        <i :class="'bi ' + activity.icon + ' text-' + activity.variant + '" style="font-size: 1rem;"></i>
+                        <i :class="`bi ${activity.icon} text-${activity.variant}`" style="font-size: 1rem;"></i>
                       </div>
                       <div>
                         <div class="fw-medium">{{ activity.title }}</div>
@@ -259,10 +289,28 @@
                   </td>
                   <td class="text-end">
                     <span 
-                      class="badge" 
-                      :class="activity.points > 0 ? 'bg-success' : 'bg-secondary'"
+                      v-if="activity.points > 0"
+                      class="badge bg-success"
                     >
-                      {{ activity.points > 0 ? '+' + activity.points : activity.points }}
+                      +{{ activity.points }}
+                    </span>
+                    <span 
+                      v-else-if="activity.points < 0"
+                      class="badge bg-danger"
+                    >
+                      {{ activity.points }}
+                    </span>
+                    <span 
+                      v-else-if="activity.pickup_status === 'pending'"
+                      class="badge bg-warning"
+                    >
+                      Pending
+                    </span>
+                    <span 
+                      v-else
+                      class="badge bg-secondary"
+                    >
+                      {{ activity.points }}
                     </span>
                   </td>
                 </tr>
@@ -273,170 +321,18 @@
       </div>
     </div>
     
-    <!-- Goals & Achievements -->
-    <div class="row mt-4">
-      <div class="col-md-6 mb-4">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center">
-            <h5 class="mb-0">Monthly Goals</h5>
-            <button class="btn btn-sm btn-outline-primary" @click="showAddGoalModal = true">
-              <i class="bi bi-plus-lg"></i> Add Goal
-            </button>
-          </div>
-          <div class="card-body">
-            <div v-if="goals.length > 0">
-              <div v-for="(goal, index) in goals" :key="index" class="mb-3">
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                  <div>
-                    <h6 class="mb-0">{{ goal.title }}</h6>
-                    <small class="text-muted">{{ goal.progress }}% completed</small>
-                  </div>
-                  <div class="dropdown">
-                    <button class="btn btn-sm btn-link text-muted p-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                      <i class="bi bi-three-dots-vertical"></i>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-end">
-                      <li><a class="dropdown-item" href="#" @click.prevent="editGoal(goal)"><i class="bi bi-pencil me-2"></i>Edit</a></li>
-                      <li><a class="dropdown-item" href="#" @click.prevent="deleteGoal(goal.id)"><i class="bi bi-trash me-2"></i>Delete</a></li>
-                    </ul>
-                  </div>
-                </div>
-                <div class="progress" style="height: 8px;">
-                  <div 
-                    class="progress-bar" 
-                    :class="getProgressClass(goal.progress)" 
-                    role="progressbar" 
-                    :style="{ width: goal.progress + '%' }" 
-                    :aria-valuenow="goal.progress" 
-                    aria-valuemin="0" 
-                    aria-valuemax="100"
-                  ></div>
-                </div>
-                <div class="d-flex justify-content-between mt-1">
-                  <small class="text-muted">{{ goal.current }}/{{ goal.target }} {{ goal.unit }}</small>
-                  <small class="text-muted">{{ getDaysLeft(goal.endDate) }} days left</small>
-                </div>
-              </div>
-            </div>
-            <div v-else class="text-center py-4">
-              <i class="bi bi-flag text-muted" style="font-size: 2rem; opacity: 0.5;"></i>
-              <p class="text-muted mt-2 mb-0">No goals set for this month</p>
-              <button class="btn btn-sm btn-outline-primary mt-2" @click="showAddGoalModal = true">
-                Set Your First Goal
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-      
-      <div class="col-md-6 mb-4">
-        <div class="card border-0 shadow-sm h-100">
-          <div class="card-header bg-white border-0">
-            <h5 class="mb-0">Recent Achievements</h5>
-          </div>
-          <div class="card-body">
-            <div v-if="achievements.length > 0" class="achievements-grid">
-              <div v-for="(achievement, index) in achievements" :key="index" class="achievement-item">
-                <div class="achievement-badge" :class="'bg-' + achievement.rarity">
-                  <i :class="'bi ' + achievement.icon + ' text-white'" style="font-size: 1.5rem;"></i>
-                </div>
-                <div class="achievement-details">
-                  <h6 class="mb-0">{{ achievement.title }}</h6>
-                  <small class="text-muted">{{ achievement.description }}</small>
-                  <div class="achievement-date">
-                    <small class="text-muted">{{ formatDate(achievement.date) }}</small>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div v-else class="text-center py-4">
-              <i class="bi bi-trophy text-muted" style="font-size: 2rem; opacity: 0.5;"></i>
-              <p class="text-muted mt-2 mb-0">No achievements earned this month</p>
-              <router-link to="/primary-dashboard/quiz" class="btn btn-sm btn-outline-primary mt-2">
-                Take a Quiz to Earn Achievements
-              </router-link>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    
-    <!-- Add/Edit Goal Modal -->
-    <div v-if="showAddGoalModal" class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
-      <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-          <div class="modal-header">
-            <h5 class="modal-title">{{ editingGoal ? 'Edit Goal' : 'Add New Goal' }}</h5>
-            <button type="button" class="btn-close" @click="closeGoalModal"></button>
-          </div>
-          <div class="modal-body">
-            <form @submit.prevent="saveGoal">
-              <div class="mb-3">
-                <label for="goalTitle" class="form-label">Goal Title</label>
-                <input 
-                  type="text" 
-                  class="form-control" 
-                  id="goalTitle" 
-                  v-model="goalForm.title"
-                  required
-                >
-              </div>
-              <div class="row">
-                <div class="col-md-6 mb-3">
-                  <label for="goalTarget" class="form-label">Target</label>
-                  <div class="input-group">
-                    <input 
-                      type="number" 
-                      class="form-control" 
-                      id="goalTarget" 
-                      v-model.number="goalForm.target"
-                      min="1"
-                      required
-                    >
-                    <span class="input-group-text">{{ goalForm.unit }}</span>
-                  </div>
-                </div>
-                <div class="col-md-6 mb-3">
-                  <label for="goalUnit" class="form-label">Unit</label>
-                  <select 
-                    class="form-select" 
-                    id="goalUnit"
-                    v-model="goalForm.unit"
-                    required
-                  >
-                    <option value="quizzes">Quizzes</option>
-                    <option value="points">Points</option>
-                    <option value="minutes">Minutes</option>
-                    <option value="days">Days</option>
-                  </select>
-                </div>
-              </div>
-              <div class="mb-3">
-                <label for="goalEndDate" class="form-label">End Date</label>
-                <input 
-                  type="date" 
-                  class="form-control" 
-                  id="goalEndDate" 
-                  v-model="goalForm.endDate"
-                  :min="new Date().toISOString().split('T')[0]"
-                  required
-                >
-              </div>
-              <div class="d-flex justify-content-end gap-2">
-                <button type="button" class="btn btn-outline-secondary" @click="closeGoalModal">Cancel</button>
-                <button type="submit" class="btn btn-primary">{{ editingGoal ? 'Update' : 'Save' }} Goal</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
-    </div>
+        </template>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch, nextTick } from 'vue';
-import Chart from 'chart.js/auto';
+import { ref, computed, onMounted, watch, nextTick, onBeforeUnmount } from 'vue';
+import { Chart, registerables } from 'chart.js';
+import api from '../../services/api';
+import 'chartjs-adapter-date-fns';
+
+// Register Chart.js components
+Chart.register(...registerables);
 
 // Refs
 const selectedYear = ref(new Date().getFullYear());
@@ -444,9 +340,10 @@ const years = ref(Array.from({ length: 5 }, (_, i) => new Date().getFullYear() -
 const activeChartTab = ref('quizzes');
 const showAddGoalModal = ref(false);
 const editingGoal = ref(null);
-const engagementChart = ref(null);
-const categoryChart = ref(null);
-const timeOfDayChart = ref(null);
+const engagementChartRef = ref(null);
+const categoryChartRef = ref(null);
+const timeOfDayChartRef = ref(null);
+const isLoading = ref(true);
 
 // Form data
 const goalForm = ref({
@@ -458,17 +355,25 @@ const goalForm = ref({
   endDate: new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString().split('T')[0]
 });
 
-// Sample data - in a real app, this would come from an API
+// Engagement data
 const engagementStats = ref({
-  quizzesCompleted: 18,
-  quizzesChange: 12,
-  averageScore: 85,
-  scoreChange: 5,
-  currentStreak: 7,
-  streakActive: true,
-  ranking: 3,
-  rankingChange: 2
+  quizzesCompleted: 0,
+  quizzesChange: 0,
+  averageScore: 0,
+  scoreChange: 0,
+  currentStreak: 0,
+  streakActive: false,
+  ranking: 0,
+  rankingChange: 0
 });
+
+const dailyTrends = ref({});
+const monthlyEngagement = ref({
+  quizzes: 0,
+  waste_logs: 0,
+  campaigns: 0
+});
+const timeOfDayData = ref({});
 
 const chartTabs = [
   { id: 'quizzes', label: 'Quizzes' },
@@ -477,60 +382,13 @@ const chartTabs = [
 ];
 
 const activityBreakdown = ref([
-  { name: 'Quizzes Taken', count: 18, icon: 'bi-check-circle', variant: 'primary', description: 'Total quizzes completed' },
-  { name: 'Perfect Scores', count: 5, icon: 'bi-star', variant: 'warning', description: 'Quizzes with 100% score' },
-  { name: 'Daily Streak', count: 7, icon: 'bi-lightning', variant: 'info', description: 'Consecutive days active' },
-  { name: 'Challenges Won', count: 3, icon: 'bi-trophy', variant: 'success', description: 'Competitions won' },
-  { name: 'New Badges', count: 2, icon: 'bi-award', variant: 'danger', description: 'Achievements unlocked' }
+  { name: 'Quizzes Taken', count: 0, icon: 'bi-check-circle', variant: 'primary', description: 'Total quizzes completed' },
+  { name: 'Waste Logs', count: 0, icon: 'bi-trash', variant: 'success', description: 'Total waste entries' },
+  { name: 'Campaigns', count: 0, icon: 'bi-calendar-event', variant: 'info', description: 'Campaigns participated' },
+  { name: 'Points Earned', count: 0, icon: 'bi-star', variant: 'warning', description: 'Total points this month' }
 ]);
 
-const recentActivities = ref([
-  { 
-    title: 'Quiz Completed', 
-    subtitle: 'Waste Management Basics', 
-    details: 'Score: 90%', 
-    points: 50, 
-    timestamp: new Date(Date.now() - 1000 * 60 * 30), // 30 minutes ago
-    icon: 'bi-check-circle',
-    variant: 'primary'
-  },
-  { 
-    title: 'Achievement Unlocked', 
-    subtitle: 'Quick Learner', 
-    details: 'Completed 3 quizzes in one day', 
-    points: 100, 
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 2), // 2 hours ago
-    icon: 'bi-trophy',
-    variant: 'warning'
-  },
-  { 
-    title: 'Daily Login', 
-    subtitle: '7-day streak!', 
-    details: 'Keep it up!', 
-    points: 25, 
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 24), // 1 day ago
-    icon: 'bi-lightning',
-    variant: 'success'
-  },
-  { 
-    title: 'Quiz Completed', 
-    subtitle: 'Recycling 101', 
-    details: 'Score: 80%', 
-    points: 45, 
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 26), // 1 day 2 hours ago
-    icon: 'bi-check-circle',
-    variant: 'primary'
-  },
-  { 
-    title: 'Friend Added', 
-    subtitle: 'You and Sarah are now friends', 
-    details: 'Connect with more friends!', 
-    points: 10, 
-    timestamp: new Date(Date.now() - 1000 * 60 * 60 * 48), // 2 days ago
-    icon: 'bi-person-plus',
-    variant: 'info'
-  }
-]);
+const recentActivities = ref([]);
 
 const goals = ref([
   { 
@@ -602,6 +460,88 @@ let engagementChartInstance = null;
 let categoryChartInstance = null;
 let timeOfDayChartInstance = null;
 
+// Fetch monthly engagement data
+const fetchMonthlyEngagement = async () => {
+  try {
+    isLoading.value = true;
+    const response = await api.get('/primary/monthly-engagement');
+    const data = response.data;
+    
+    console.log('Monthly engagement data:', data);
+    
+    // Update monthly engagement stats
+    monthlyEngagement.value = {
+      quizzes: data.monthly_engagement?.quizzes || 0,
+      waste_logs: data.monthly_engagement?.waste_logs || 0,
+      campaigns: data.monthly_engagement?.campaigns || 0
+    };
+    
+    // Update daily trends (now with actual dates)
+    dailyTrends.value = {};
+    if (data.daily_trends && Array.isArray(data.daily_trends)) {
+      data.daily_trends.forEach(trend => {
+        dailyTrends.value[trend.date] = trend;
+      });
+    }
+    
+    // Update engagement stats from backend
+    if (data.stats) {
+      engagementStats.value = {
+        quizzesCompleted: data.stats.quizzes_completed || 0,
+        quizzesChange: data.stats.quizzes_change || 0,
+        averageScore: data.stats.average_score || 0,
+        scoreChange: data.stats.score_change || 0,
+        currentStreak: data.stats.current_streak || 0,
+        streakActive: data.stats.streak_active || false,
+        ranking: data.stats.ranking || 0,
+        rankingChange: data.stats.ranking_change || 0
+      };
+    }
+    
+    // Update activity breakdown with real data
+    activityBreakdown.value = [
+      { name: 'Quizzes Taken', count: monthlyEngagement.value.quizzes, icon: 'bi-check-circle', variant: 'primary', description: 'Total quizzes completed' },
+      { name: 'Waste Logs', count: monthlyEngagement.value.waste_logs, icon: 'bi-trash', variant: 'success', description: 'Total waste entries' },
+      { name: 'Campaigns', count: monthlyEngagement.value.campaigns, icon: 'bi-calendar-event', variant: 'info', description: 'Campaigns participated' },
+      { name: 'Points Earned', count: data.monthly_engagement?.points || 0, icon: 'bi-star', variant: 'warning', description: 'Total points this month' }
+    ];
+    
+    // Update recent activities from backend
+    if (data.recent_activities && Array.isArray(data.recent_activities)) {
+      recentActivities.value = data.recent_activities.map(activity => ({
+        title: activity.title,
+        subtitle: activity.subtitle,
+        details: activity.details,
+        points: activity.points || 0,
+        timestamp: new Date(activity.timestamp),
+        icon: activity.icon,
+        variant: activity.variant,
+        pickup_status: activity.pickup_status || null
+      }));
+    } else {
+      recentActivities.value = [];
+    }
+    
+    // Store time of day data
+    if (data.time_of_day) {
+      timeOfDayData.value = data.time_of_day;
+    }
+    
+    // Initialize charts after data is loaded
+    await nextTick();
+    setTimeout(() => {
+      initCharts();
+    }, 100);
+  } catch (error) {
+    console.error('Error fetching monthly engagement:', error);
+    console.error('Error details:', error.response?.data || error.message);
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+// Recent activities are now fetched from backend - no need to generate them
+
 // Computed properties
 const filteredActivities = computed(() => {
   return recentActivities.value
@@ -612,170 +552,303 @@ const filteredActivities = computed(() => {
 // Methods
 const initCharts = () => {
   // Destroy existing charts if they exist
-  if (engagementChartInstance) engagementChartInstance.destroy();
-  if (categoryChartInstance) categoryChartInstance.destroy();
-  if (timeOfDayChartInstance) timeOfDayChartInstance.destroy();
+  if (engagementChartInstance && typeof engagementChartInstance.destroy === 'function') {
+    engagementChartInstance.destroy();
+    engagementChartInstance = null;
+  }
+  if (categoryChartInstance && typeof categoryChartInstance.destroy === 'function') {
+    categoryChartInstance.destroy();
+    categoryChartInstance = null;
+  }
+  if (timeOfDayChartInstance && typeof timeOfDayChartInstance.destroy === 'function') {
+    timeOfDayChartInstance.destroy();
+    timeOfDayChartInstance = null;
+  }
   
-  // Engagement Chart (Line/Bar)
-  const ctx1 = engagementChart.value.getContext('2d');
+  // Engagement Chart (Line/Bar) with dates
+  if (engagementChartRef.value) {
+    const ctx1 = engagementChartRef.value.getContext('2d');
+    if (ctx1) {
+      const chartData = getEngagementChartData();
+      const dataPoints = chartData.datasets[0].data;
+      
+      // Only create chart if we have data points
+      if (dataPoints && dataPoints.length > 0) {
   engagementChartInstance = new Chart(ctx1, {
     type: activeChartTab.value === 'quizzes' ? 'bar' : 'line',
-    data: getEngagementChartData(),
+          data: chartData,
     options: {
       responsive: true,
       maintainAspectRatio: false,
+            interaction: {
+              mode: 'index',
+              intersect: false,
+            },
       plugins: {
         legend: {
+                display: true,
           position: 'top',
         },
         tooltip: {
           mode: 'index',
           intersect: false,
+                callbacks: {
+                  title: function(context) {
+                    // Format date in tooltip
+                    if (context && context.length > 0 && context[0].parsed && context[0].parsed.x) {
+                      const date = new Date(context[0].parsed.x);
+                      return date.toLocaleDateString('en-US', { 
+                        year: 'numeric', 
+                        month: 'short', 
+                        day: 'numeric'
+                      });
+                    }
+                    return '';
+                  },
+                  label: function(context) {
+                    if (context.parsed && context.parsed.y !== null && context.parsed.y !== undefined) {
+                      const label = context.dataset.label || '';
+                      const value = context.parsed.y;
+                      if (activeChartTab.value === 'time') {
+                        return `${label}: ${value} minutes`;
+                      }
+                      return `${label}: ${value}`;
+                    }
+                    return '';
+                  }
+                }
         }
       },
       scales: {
+              x: {
+                type: 'time',
+                time: {
+                  unit: 'day',
+                  displayFormats: {
+                    day: 'MMM dd',
+                    week: 'MMM dd',
+                    month: 'MMM yyyy'
+                  },
+                  tooltipFormat: 'MMM dd, yyyy'
+                },
+                title: {
+                  display: true,
+                  text: 'Date'
+                },
+                grid: {
+                  display: true,
+                  color: 'rgba(0, 0, 0, 0.05)'
+                },
+                ticks: {
+                  autoSkip: true,
+                  maxTicksLimit: 15,
+                  maxRotation: 45,
+                  minRotation: 0
+                }
+              },
         y: {
           beginAtZero: true,
+                title: {
+                  display: true,
+                  text: activeChartTab.value === 'quizzes' ? 'Quizzes' : 
+                        activeChartTab.value === 'points' ? 'Points' : 'Minutes'
+                },
           ticks: {
             precision: 0
+                },
+                grid: {
+                  display: true,
+                  color: 'rgba(0, 0, 0, 0.05)'
           }
         }
       }
     }
   });
-  
-  // Category Performance Chart (Doughnut)
-  const ctx2 = categoryChart.value.getContext('2d');
-  categoryChartInstance = new Chart(ctx2, {
-    type: 'doughnut',
-    data: {
-      labels: ['Recycling', 'Composting', 'Reduction', 'Reuse', 'Hazardous Waste'],
-      datasets: [{
-        data: [85, 78, 65, 72, 90],
-        backgroundColor: [
-          'rgba(54, 162, 235, 0.8)',
-          'rgba(75, 192, 192, 0.8)',
-          'rgba(255, 206, 86, 0.8)',
-          'rgba(153, 102, 255, 0.8)',
-          'rgba(255, 99, 132, 0.8)'
-        ],
-        borderWidth: 1
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          position: 'right',
-        }
-      },
-      cutout: '70%'
+      }
     }
-  });
+  }
   
-  // Time of Day Activity (Radar)
-  const ctx3 = timeOfDayChart.value.getContext('2d');
+  // Category Performance Chart (Doughnut) - Not using real data, keeping simple placeholder
+  // Note: Category breakdown data is not available from backend currently
+  if (categoryChartRef.value) {
+    const ctx2 = categoryChartRef.value.getContext('2d');
+    if (ctx2) {
+      // Create a simple empty/minimal chart or skip if no data
+      // For now, we'll just not create it since we replaced it with a summary card
+      // But keep the ref check in case the chart ref still exists
+    }
+  }
+  
+  // Time of Day Activity (Bar Chart) - using backend data
+  if (timeOfDayChartRef.value) {
+    const ctx3 = timeOfDayChartRef.value.getContext('2d');
+    if (ctx3) {
+      // Group hours into time periods for better visualization
+      const timeLabels = ['12 AM', '3 AM', '6 AM', '9 AM', '12 PM', '3 PM', '6 PM', '9 PM'];
+      const timeHours = [0, 3, 6, 9, 12, 15, 18, 21];
+      
+      // Get data from backend time_of_day
+      const timeData = timeHours.map(hour => {
+        // Sum activity in the 3-hour window (hour, hour+1, hour+2)
+        let count = 0;
+        for (let h = hour; h < hour + 3 && h < 24; h++) {
+          count += timeOfDayData.value[h] || 0;
+        }
+        return count;
+      });
+      
+      const maxValue = Math.max(...timeData, 1);
+      
   timeOfDayChartInstance = new Chart(ctx3, {
-    type: 'radar',
+        type: 'bar',
     data: {
-      labels: ['12 AM', '3 AM', '6 AM', '9 AM', '12 PM', '3 PM', '6 PM', '9 PM'],
+          labels: timeLabels,
       datasets: [
         {
-          label: 'This Week',
-          data: [5, 2, 15, 25, 20, 30, 40, 25],
-          backgroundColor: 'rgba(78, 115, 223, 0.2)',
+              label: 'Quiz Attempts',
+              data: timeData,
+              backgroundColor: 'rgba(78, 115, 223, 0.8)',
           borderColor: 'rgba(78, 115, 223, 1)',
-          pointBackgroundColor: 'rgba(78, 115, 223, 1)',
-          pointBorderColor: '#fff',
-          pointHoverBackgroundColor: '#fff',
-          pointHoverBorderColor: 'rgba(78, 115, 223, 1)'
-        },
-        {
-          label: 'Last Week',
-          data: [3, 1, 10, 20, 25, 35, 30, 20],
-          backgroundColor: 'rgba(110, 118, 135, 0.2)',
-          borderColor: 'rgba(110, 118, 135, 1)',
-          pointBackgroundColor: 'rgba(110, 118, 135, 1)',
-          pointBorderColor: '#fff',
-          pointHoverBackgroundColor: '#fff',
-          pointHoverBorderColor: 'rgba(110, 118, 135, 1)'
+              borderWidth: 1
         }
       ]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      scales: {
-        r: {
-          angleLines: {
-            display: true
+          plugins: {
+            legend: {
+              display: true,
+              position: 'top',
+            },
+            tooltip: {
+              callbacks: {
+                label: function(context) {
+                  return `Quizzes: ${context.parsed.y}`;
+                }
+              }
+            }
           },
-          suggestedMin: 0,
-          suggestedMax: 50
+      scales: {
+            y: {
+              beginAtZero: true,
+              title: {
+                display: true,
+                text: 'Number of Quizzes'
+              },
+              ticks: {
+                precision: 0,
+                stepSize: 1
+              },
+              suggestedMax: Math.max(maxValue + 2, 5)
+            },
+            x: {
+              title: {
+                display: true,
+                text: 'Time of Day'
+              }
         }
       }
     }
   });
+    }
+  }
 };
 
 const getEngagementChartData = () => {
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const currentMonth = new Date().getMonth();
-  const labels = [];
-  const data = [];
+  // Use daily trends data from backend with actual dates
+  const trendsList = Object.keys(dailyTrends.value)
+    .sort()
+    .map(dateStr => ({
+      date: new Date(dateStr),
+      ...dailyTrends.value[dateStr]
+    }));
   
-  // Get last 6 months including current month
-  for (let i = 5; i >= 0; i--) {
-    const monthIndex = (currentMonth - i + 12) % 12;
-    labels.push(months[monthIndex]);
-    
-    // Generate sample data - in a real app, this would come from an API
-    switch (activeChartTab.value) {
-      case 'quizzes':
-        data.push(Math.floor(Math.random() * 20) + 5);
-        break;
-      case 'points':
-        data.push(Math.floor(Math.random() * 500) + 200);
-        break;
-      case 'time':
-        data.push(Math.floor(Math.random() * 300) + 60);
-        break;
-    }
+  if (trendsList.length === 0) {
+    return {
+      datasets: [
+        {
+          label: activeChartTab.value === 'quizzes' ? 'Quizzes' : 
+                 activeChartTab.value === 'points' ? 'Points' : 'Minutes',
+          data: [],
+          backgroundColor: activeChartTab.value === 'quizzes' ? 'rgba(78, 115, 223, 0.8)' : 
+                           activeChartTab.value === 'points' ? 'rgba(40, 167, 69, 0.8)' : 'rgba(255, 193, 7, 0.8)',
+          borderColor: activeChartTab.value === 'quizzes' ? 'rgba(78, 115, 223, 1)' : 
+                       activeChartTab.value === 'points' ? 'rgba(40, 167, 69, 1)' : 'rgba(255, 193, 7, 1)',
+          borderWidth: 1,
+          tension: activeChartTab.value === 'quizzes' ? 0 : 0.3,
+          fill: activeChartTab.value !== 'quizzes'
+        }
+      ]
+    };
   }
   
+  // Create data points with dates
+  const chartData = trendsList.map(trend => {
+    let yValue = 0;
+    switch (activeChartTab.value) {
+      case 'quizzes':
+        yValue = trend.quizzes || 0;
+        break;
+      case 'points':
+        yValue = trend.points || 0;
+        break;
+      case 'time':
+        yValue = (trend.quizzes || 0) * 5; // Estimate 5 min per quiz
+        break;
+    }
+    return {
+      x: trend.date,
+      y: yValue
+    };
+  });
+  
   return {
-    labels,
     datasets: [
       {
         label: activeChartTab.value === 'quizzes' ? 'Quizzes' : 
                activeChartTab.value === 'points' ? 'Points' : 'Minutes',
-        data,
+        data: chartData,
         backgroundColor: activeChartTab.value === 'quizzes' ? 'rgba(78, 115, 223, 0.8)' : 
                          activeChartTab.value === 'points' ? 'rgba(40, 167, 69, 0.8)' : 'rgba(255, 193, 7, 0.8)',
         borderColor: activeChartTab.value === 'quizzes' ? 'rgba(78, 115, 223, 1)' : 
                      activeChartTab.value === 'points' ? 'rgba(40, 167, 69, 1)' : 'rgba(255, 193, 7, 1)',
-        borderWidth: 1,
-        tension: activeChartTab.value === 'quizzes' ? 0 : 0.3
+        borderWidth: 2,
+        tension: activeChartTab.value === 'quizzes' ? 0 : 0.3,
+        fill: activeChartTab.value !== 'quizzes',
+        pointRadius: activeChartTab.value === 'quizzes' ? 4 : 3,
+        pointHoverRadius: 6,
+        pointBackgroundColor: activeChartTab.value === 'quizzes' ? 'rgba(78, 115, 223, 1)' : 
+                              activeChartTab.value === 'points' ? 'rgba(40, 167, 69, 1)' : 'rgba(255, 193, 7, 1)',
+        pointBorderColor: '#fff',
+        pointBorderWidth: 2
       }
     ]
   };
 };
 
 const formatDate = (date) => {
-  return date.toLocaleDateString('en-US', { 
-    year: 'numeric', 
-    month: 'short', 
-    day: 'numeric' 
-  });
+  if (!date) return 'N/A';
+  const dateObj = new Date(date);
+  return isNaN(dateObj.getTime()) 
+    ? 'Invalid Date' 
+    : dateObj.toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
+      });
 };
 
 const formatTime = (date) => {
-  return date.toLocaleTimeString('en-US', { 
-    hour: '2-digit', 
-    minute: '2-digit',
-    hour12: true
-  });
+  if (!date) return 'N/A';
+  const dateObj = new Date(date);
+  return isNaN(dateObj.getTime())
+    ? 'Invalid Time'
+    : dateObj.toLocaleTimeString('en-US', { 
+        hour: '2-digit', 
+        minute: '2-digit',
+        hour12: true
+      });
 };
 
 const getDaysLeft = (endDate) => {
@@ -841,52 +914,120 @@ const closeGoalModal = () => {
   editingGoal.value = null;
 };
 
-const exportData = (format) => {
-  // In a real app, this would generate and download a file
-  alert(`Exporting data as ${format.toUpperCase()}...`);
-};
 
 // Watchers
 watch(activeChartTab, () => {
-  if (engagementChartInstance) {
+  // Reinitialize engagement chart when tab changes
+  if (engagementChartInstance && typeof engagementChartInstance.destroy === 'function') {
     engagementChartInstance.destroy();
+    engagementChartInstance = null;
+  }
     nextTick(() => {
-      const ctx = engagementChart.value.getContext('2d');
+    if (engagementChartRef.value) {
+      const ctx = engagementChartRef.value.getContext('2d');
+      if (ctx) {
+        const chartData = getEngagementChartData();
+        const dataPoints = chartData.datasets[0].data;
+        
+        if (dataPoints && dataPoints.length > 0) {
       engagementChartInstance = new Chart(ctx, {
         type: activeChartTab.value === 'quizzes' ? 'bar' : 'line',
-        data: getEngagementChartData(),
+            data: chartData,
         options: {
           responsive: true,
           maintainAspectRatio: false,
+              interaction: {
+                mode: 'index',
+                intersect: false,
+              },
           plugins: {
             legend: {
+                  display: true,
               position: 'top',
             },
             tooltip: {
               mode: 'index',
               intersect: false,
+                  callbacks: {
+                    title: function(context) {
+                      if (context && context.length > 0 && context[0].parsed && context[0].parsed.x) {
+                        const date = new Date(context[0].parsed.x);
+                        return date.toLocaleDateString('en-US', { 
+                          year: 'numeric', 
+                          month: 'short', 
+                          day: 'numeric'
+                        });
+                      }
+                      return '';
+                    },
+                    label: function(context) {
+                      if (context.parsed && context.parsed.y !== null && context.parsed.y !== undefined) {
+                        const label = context.dataset.label || '';
+                        const value = context.parsed.y;
+                        if (activeChartTab.value === 'time') {
+                          return `${label}: ${value} minutes`;
+                        }
+                        return `${label}: ${value}`;
+                      }
+                      return '';
+                    }
+                  }
             }
           },
           scales: {
+                x: {
+                  type: 'time',
+                  time: {
+                    unit: 'day',
+                    displayFormats: {
+                      day: 'MMM dd',
+                      week: 'MMM dd',
+                      month: 'MMM yyyy'
+                    },
+                    tooltipFormat: 'MMM dd, yyyy'
+                  },
+                  title: {
+                    display: true,
+                    text: 'Date'
+                  },
+                  grid: {
+                    display: true,
+                    color: 'rgba(0, 0, 0, 0.05)'
+                  },
+                  ticks: {
+                    autoSkip: true,
+                    maxTicksLimit: 15,
+                    maxRotation: 45,
+                    minRotation: 0
+                  }
+                },
             y: {
               beginAtZero: true,
+                  title: {
+                    display: true,
+                    text: activeChartTab.value === 'quizzes' ? 'Quizzes' : 
+                          activeChartTab.value === 'points' ? 'Points' : 'Minutes'
+                  },
               ticks: {
                 precision: 0
+                  },
+                  grid: {
+                    display: true,
+                    color: 'rgba(0, 0, 0, 0.05)'
               }
             }
           }
         }
-      });
     });
+        }
+      }
   }
+  });
 });
 
 // Lifecycle hooks
 onMounted(() => {
-  // Initialize charts when component is mounted
-  nextTick(() => {
-    initCharts();
-  });
+  fetchMonthlyEngagement();
   
   // Add window resize event listener to handle chart resizing
   window.addEventListener('resize', () => {
@@ -894,6 +1035,19 @@ onMounted(() => {
       initCharts();
     }
   });
+});
+
+onBeforeUnmount(() => {
+  if (engagementChartInstance && typeof engagementChartInstance.destroy === 'function') {
+    engagementChartInstance.destroy();
+  }
+  if (categoryChartInstance && typeof categoryChartInstance.destroy === 'function') {
+    categoryChartInstance.destroy();
+  }
+  if (timeOfDayChartInstance && typeof timeOfDayChartInstance.destroy === 'function') {
+    timeOfDayChartInstance.destroy();
+  }
+  window.removeEventListener('resize', initCharts);
 });
 </script>
 
